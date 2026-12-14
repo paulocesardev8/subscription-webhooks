@@ -27,7 +27,8 @@ export const STRIPE_SUBSCRIPTION_STATUSES = [
   'canceled',
 ] as const;
 
-const tz = (name: string) => timestamp(name, { withTimezone: true });
+// Millisecond precision matches JS Date, so keyset cursors built from a Date never skip rows.
+const tz = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 
 /** One row per Stripe event. The primary key on Stripe's own id is what makes intake idempotent. */
 export const stripeEvents = pgTable(
