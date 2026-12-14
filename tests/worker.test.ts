@@ -86,9 +86,7 @@ describe('queue wiring', () => {
       const event = subscriptionEvent('customer.subscription.created');
       await storeEvent(db, event);
       await enqueueEvent(boss, event.id, settings);
-      await expect
-        .poll(async () => (await status(event.id))?.status, { timeout: 30_000, interval: 250 })
-        .toBe('dead');
+      await expect.poll(async () => (await status(event.id))?.status, { timeout: 30_000, interval: 250 }).toBe('dead');
       expect((await status(event.id))?.attempts).toBe(2);
     } finally {
       await stop();

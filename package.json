@@ -14,7 +14,9 @@
     "test": "vitest run",
     "dev:api": "tsx watch src/server.ts",
     "dev:worker": "tsx watch src/worker/index.ts",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "license": "MIT",
   "dependencies": {
@@ -34,6 +36,7 @@
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",

@@ -64,7 +64,9 @@ export function invoiceEvent(type: string, o: { customer?: string } = {}): Strip
   return baseEvent(type, { id: 'in_1', object: 'invoice', customer: o.customer ?? 'cus_1' });
 }
 
-export function chargeRefundedEvent(o: { amount?: number; amountRefunded?: number; customer?: string | null } = {}): Stripe.Event {
+export function chargeRefundedEvent(
+  o: { amount?: number; amountRefunded?: number; customer?: string | null } = {},
+): Stripe.Event {
   return baseEvent('charge.refunded', {
     id: 'ch_1',
     object: 'charge',

@@ -18,7 +18,9 @@ export function testDatabaseUrl(): string {
 }
 
 export async function resetDb(db: Db): Promise<void> {
-  await db.execute(sql`truncate table audit_log, charges, subscriptions, customers, stripe_events restart identity cascade`);
+  await db.execute(
+    sql`truncate table audit_log, charges, subscriptions, customers, stripe_events restart identity cascade`,
+  );
 }
 
 export async function closeTestDb(): Promise<void> {
