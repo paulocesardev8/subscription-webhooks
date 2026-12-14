@@ -42,13 +42,16 @@ export async function createQueue(
   return boss;
 }
 
-/** One job per event id; the event row, not the job, is the source of truth. */
+/**
+ * Sends a job for the event. Duplicate jobs for one event are harmless: processEvent locks the
+ * event row and skips it once processed. The event row, not the job, is the source of truth.
+ */
 export async function enqueueEvent(
   boss: PgBoss,
   eventId: string,
   settings: QueueSettings = DEFAULT_QUEUE_SETTINGS,
 ): Promise<void> {
-  await boss.send(settings.name, { eventId }, { singletonKey: eventId });
+  await boss.send(settings.name, { eventId });
 }
 
 export type EventJob = { eventId: string };

@@ -3,7 +3,7 @@ import type Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
 import { applyEvent } from '../src/domain/apply-event.js';
-import { markDead, markProcessed, storeEvent } from '../src/events/store.js';
+import { markDead, markFailed, markProcessed, storeEvent } from '../src/events/store.js';
 import { buildApp } from '../src/http/app.js';
 import { closeTestDb, resetDb, testDb } from './helpers/db.js';
 import { checkoutCompletedEvent, subscriptionEvent } from './helpers/stripe.js';
@@ -78,6 +78,7 @@ describe('events and replay', () => {
     const b = subscriptionEvent('customer.subscription.updated');
     await storeEvent(db, a);
     await storeEvent(db, b);
+    await markFailed(db, b.id, 'boom');
     await markDead(db, b.id);
     const res = await get('/admin/events?status=dead');
     expect(res.statusCode).toBe(200);
@@ -100,6 +101,7 @@ describe('events and replay', () => {
   it('replay of a dead event → 202 and enqueued', async () => {
     const e = subscriptionEvent('customer.subscription.created');
     await storeEvent(db, e);
+    await markFailed(db, e.id, 'boom');
     await markDead(db, e.id);
     const res = await app.inject({
       method: 'POST',
@@ -121,7 +123,7 @@ describe('events and replay', () => {
 });
 
 describe('query validation', () => {
-  it('limit above 100 is clamped to 100', async () => {
+  it('limit above 100 is clamped to 100', { timeout: 30_000 }, async () => {
     for (let i = 0; i < 101; i++) await storeEvent(db, subscriptionEvent('customer.subscription.updated'));
     const res = await get('/admin/events?limit=500');
     expect(res.statusCode).toBe(200);

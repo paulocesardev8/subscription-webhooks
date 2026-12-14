@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, lte, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { writeAudit } from '../audit/audit.js';
 import type { Config } from '../config.js';
@@ -124,10 +124,19 @@ async function applySubscription(ctx: Ctx, sub: Record<string, unknown>): Promis
     updatedAt: new Date(),
   };
   await ensureCustomer(ctx.tx, customerId);
-  await ctx.tx
+  // The ordering rule also lives in the upsert itself: when two workers race on a subscription
+  // that does not exist yet, FOR UPDATE above locks nothing, but this WHERE still refuses to let
+  // an older event overwrite a newer one.
+  const written = await ctx.tx
     .insert(subscriptions)
     .values(values)
-    .onConflictDoUpdate({ target: subscriptions.stripeSubscriptionId, set: values });
+    .onConflictDoUpdate({
+      target: subscriptions.stripeSubscriptionId,
+      set: values,
+      setWhere: lte(subscriptions.lastEventAt, sql`excluded.last_event_at`),
+    })
+    .returning({ id: subscriptions.stripeSubscriptionId });
+  if (written.length === 0) return { note: 'stale' };
 
   await writeAudit(ctx.tx, {
     actor: ctx.actor,
@@ -153,17 +162,18 @@ async function applyInvoice(ctx: Ctx, invoice: Record<string, unknown>): Promise
   return {};
 }
 
-async function rememberCharge(tx: Tx, chargeId: string, customerId: string): Promise<void> {
-  await ensureCustomer(tx, customerId);
+/** Records who a charge belongs to; null for a guest charge, so a later dispute knows to ignore it. */
+async function rememberCharge(tx: Tx, chargeId: string, customerId: string | null): Promise<void> {
+  if (customerId) await ensureCustomer(tx, customerId);
   await tx.insert(charges).values({ stripeChargeId: chargeId, stripeCustomerId: customerId }).onConflictDoNothing();
 }
 
 async function applyChargeSucceeded(ctx: Ctx, charge: Record<string, unknown>): Promise<ApplyResult> {
   const chargeId = idOf(charge);
+  if (!chargeId) return { note: 'no_customer' };
   const customerId = idOf(charge.customer);
-  if (!chargeId || !customerId) return { note: 'no_customer' };
   await rememberCharge(ctx.tx, chargeId, customerId);
-  return {};
+  return customerId ? {} : { note: 'no_customer' };
 }
 
 async function revoke(ctx: Ctx, customerId: string, reason: 'refund' | 'dispute'): Promise<void> {
@@ -189,9 +199,10 @@ async function revoke(ctx: Ctx, customerId: string, reason: 'refund' | 'dispute'
 
 async function applyRefund(ctx: Ctx, charge: Record<string, unknown>): Promise<ApplyResult> {
   const chargeId = idOf(charge);
+  if (!chargeId) return { note: 'no_customer' };
   const customerId = idOf(charge.customer);
-  if (!chargeId || !customerId) return { note: 'no_customer' };
   await rememberCharge(ctx.tx, chargeId, customerId);
+  if (!customerId) return { note: 'no_customer' };
 
   const amount = Number(charge.amount);
   const refunded = Number(charge.amount_refunded);
@@ -215,6 +226,7 @@ async function applyDispute(ctx: Ctx, dispute: Record<string, unknown>): Promise
   // The charge may simply not have arrived yet: fail so the queue retries (and replay is possible).
   if (!known) throw new UnknownChargeError(chargeId);
   const customerId = known.stripeCustomerId;
+  if (!customerId) return { note: 'no_customer' };
 
   if (ctx.event.type === 'charge.dispute.created') {
     await revoke(ctx, customerId, 'dispute');

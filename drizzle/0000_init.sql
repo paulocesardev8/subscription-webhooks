@@ -13,7 +13,7 @@ CREATE TABLE "audit_log" (
 --> statement-breakpoint
 CREATE TABLE "charges" (
 	"stripe_charge_id" text PRIMARY KEY NOT NULL,
-	"stripe_customer_id" text NOT NULL,
+	"stripe_customer_id" text,
 	"created_at" timestamp (3) with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

@@ -76,9 +76,8 @@ export const subscriptions = pgTable(
  */
 export const charges = pgTable('charges', {
   stripeChargeId: text('stripe_charge_id').primaryKey(),
-  stripeCustomerId: text('stripe_customer_id')
-    .notNull()
-    .references(() => customers.stripeCustomerId),
+  // Null for guest charges (no Stripe customer): a dispute on one is a no-op, not a retry loop.
+  stripeCustomerId: text('stripe_customer_id').references(() => customers.stripeCustomerId),
   createdAt: tz('created_at').notNull().defaultNow(),
 });
 

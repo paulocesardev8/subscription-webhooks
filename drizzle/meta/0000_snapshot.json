@@ -1,5 +1,5 @@
 {
-  "id": "7aa13895-4b03-4494-a30a-739768b4a083",
+  "id": "4625faf1-4356-4fc1-bbd0-e271f127d8a9",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -96,7 +96,7 @@
           "name": "stripe_customer_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

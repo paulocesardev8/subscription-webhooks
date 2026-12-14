@@ -60,12 +60,13 @@ describe('event store', () => {
     expect(await claimEvent(db, 'evt_missing')).toBeNull();
   });
 
-  it('markFailed keeps the error and allows another claim', async () => {
+  it('markFailed counts the attempt, keeps the error and allows another claim', async () => {
     const event = subscriptionEvent('customer.subscription.created');
     await storeEvent(db, event);
-    await claimEvent(db, event.id);
     await markFailed(db, event.id, 'boom');
-    expect((await row(event.id))?.lastError).toBe('boom');
+    const failed = await row(event.id);
+    expect(failed?.lastError).toBe('boom');
+    expect(failed?.attempts).toBe(1);
     expect((await claimEvent(db, event.id))?.attempts).toBe(2);
   });
 
@@ -74,9 +75,14 @@ describe('event store', () => {
     await storeEvent(db, event);
     await markProcessed(db, event.id);
     expect(await resetForReplay(db, event.id)).toBe('not_replayable');
-    await markDead(db, event.id);
-    expect(await resetForReplay(db, event.id)).toBe('ok');
-    const reset = await row(event.id);
+
+    const failing = subscriptionEvent('customer.subscription.created');
+    await storeEvent(db, failing);
+    await markFailed(db, failing.id, 'boom');
+    await markDead(db, failing.id);
+    expect(await resetForReplay(db, failing.id)).toBe('ok');
+    expect(await resetForReplay(db, event.id)).toBe('not_replayable');
+    const reset = await row(failing.id);
     expect(reset?.status).toBe('pending');
     expect(reset?.lastError).toBeNull();
     expect(await resetForReplay(db, 'evt_missing')).toBe('not_found');
@@ -94,6 +100,7 @@ describe('event store', () => {
     const ids = [...page1.items, ...page2.items].map((e) => e.id);
     expect(new Set(ids).size).toBe(3);
 
+    await markFailed(db, events[0]!.id, 'boom');
     await markDead(db, events[0]!.id);
     const dead = await listEvents(db, { status: 'dead', limit: 10 });
     expect(dead.items.map((e) => e.id)).toEqual([events[0]!.id]);

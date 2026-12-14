@@ -15,7 +15,7 @@ It rebuilds, in the open, a problem I first solved in production for my own digi
 | The duplicate check ran a select, then an insert, with no unique index. Two retries arriving at the same time could both be processed.                                     | Stripe's event id is the primary key. A single `INSERT … ON CONFLICT DO NOTHING` decides, atomically.                                                                                | [`store.test.ts`](tests/store.test.ts): _concurrent deliveries store once_; [`webhooks.test.ts`](tests/webhooks.test.ts): _same event twice concurrently_ |
 | Events were processed inside the HTTP request. On failure the route still answered 200, so the provider never retried and the event sat unprocessed until someone noticed. | The request only verifies, stores and enqueues, then answers 200 fast. A worker retries with backoff. After 5 failures the event is marked `dead`, and an admin endpoint replays it. | [`worker.test.ts`](tests/worker.test.ts): _an event that keeps failing ends dead_, _replay after fix_                                                     |
 | Authentication used a token in the URL, compared with `!==`.                                                                                                               | The Stripe HMAC signature is checked over the raw body, with a 5-minute tolerance. The admin key is compared in constant time.                                                       | [`verify.test.ts`](tests/verify.test.ts), [`admin.test.ts`](tests/admin.test.ts)                                                                          |
-| No tests.                                                                                                                                                                  | 75 tests against a real Postgres, covering concurrency, ordering, refunds, disputes and retries.                                                                                     | `npm test`                                                                                                                                                |
+| No tests.                                                                                                                                                                  | 80 tests against a real Postgres, covering concurrency, ordering, refunds, disputes and retries.                                                                                     | `npm test`                                                                                                                                                |
 
 ## How it works
 
@@ -46,6 +46,7 @@ flowchart LR
 - **`past_due` keeps access.** It is a grace period while Stripe retries the card. `unpaid`, `incomplete`, `paused` and `canceled` give no access.
 - **Refunds and disputes revoke access at the customer level.** In Stripe a subscription can stay `active` after a refund, so a later `customer.subscription.updated` must not hand access back. Only a dispute closed as `won` restores it. A partial refund is only logged.
 - **Disputes are resolved through stored charges.** A dispute payload only carries a charge id, so `charge.succeeded` and `charge.refunded` record which customer each charge belongs to. If the charge is not known yet, the event fails and is retried, so it is not lost.
+- **Safe with more than one worker.** The worker locks the event row (`SELECT … FOR UPDATE`) in the transaction that applies it, so overlapping jobs for one event (a retry or replay while the first is still running) apply it once. The ordering rule is also part of the subscription upsert itself, so two workers racing on a brand-new subscription cannot let an older event win. A late failure or a dead-letter message never overwrites an event that was already processed.
 - **Replay is limited to `failed` and `dead` events.** Replaying a processed event could re-apply old state.
 - **A stored event that was never enqueued is recovered.** If enqueueing fails, the route answers 500 and Stripe retries. A duplicate that is still `pending` after 60 s is enqueued again.
 
@@ -89,15 +90,16 @@ curl -X POST -H "x-admin-key: $ADMIN_API_KEY" localhost:3000/admin/events/evt_12
 npm test   # starts a real Postgres 16 with Testcontainers
 ```
 
-| File                                               | What it proves                                                                         |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [`verify.test.ts`](tests/verify.test.ts)           | Tampered bodies, old timestamps and missing headers are rejected                       |
-| [`store.test.ts`](tests/store.test.ts)             | Concurrent deliveries are stored once; replay rules; keyset pagination                 |
-| [`access.test.ts`](tests/access.test.ts)           | Access rule for every Stripe status, revocations and multiple subscriptions            |
-| [`apply-event.test.ts`](tests/apply-event.test.ts) | Full lifecycle, stale events, refunds, disputes, unknown customers and prices          |
-| [`worker.test.ts`](tests/worker.test.ts)           | Retries end in `dead`; replay after a fix; recovery after a worker crash               |
-| [`webhooks.test.ts`](tests/webhooks.test.ts)       | Signature check on the raw body; concurrent duplicates; recovery when enqueueing fails |
-| [`admin.test.ts`](tests/admin.test.ts)             | Admin auth, replay status codes, query validation, health and OpenAPI                  |
+| File                                               | What it proves                                                                                                   |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [`verify.test.ts`](tests/verify.test.ts)           | Tampered bodies, old timestamps and missing headers are rejected                                                 |
+| [`store.test.ts`](tests/store.test.ts)             | Concurrent deliveries are stored once; replay rules; keyset pagination                                           |
+| [`access.test.ts`](tests/access.test.ts)           | Access rule for every Stripe status, revocations and multiple subscriptions                                      |
+| [`apply-event.test.ts`](tests/apply-event.test.ts) | Full lifecycle, stale events, refunds, disputes, unknown customers and prices                                    |
+| [`worker.test.ts`](tests/worker.test.ts)           | Retries end in `dead`; replay after a fix; recovery after a worker crash                                         |
+| [`webhooks.test.ts`](tests/webhooks.test.ts)       | Signature check on the raw body; concurrent duplicates; recovery when enqueueing fails                           |
+| [`admin.test.ts`](tests/admin.test.ts)             | Admin auth, replay status codes, query validation, health and OpenAPI                                            |
+| [`concurrency.test.ts`](tests/concurrency.test.ts) | Overlapping jobs apply an event once; racing workers keep the newest state; status guards; guest-charge disputes |
 
 CI runs lint, format check, typecheck, the tests and a Docker build on every push.
 
