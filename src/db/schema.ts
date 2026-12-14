@@ -80,6 +80,18 @@ export const subscriptions = pgTable(
   ],
 );
 
+/**
+ * Charge → customer map. Dispute payloads carry only the charge id, and we do not call the
+ * Stripe API, so charge.succeeded / charge.refunded events record who each charge belongs to.
+ */
+export const charges = pgTable('charges', {
+  stripeChargeId: text('stripe_charge_id').primaryKey(),
+  stripeCustomerId: text('stripe_customer_id')
+    .notNull()
+    .references(() => customers.stripeCustomerId),
+  createdAt: tz('created_at').notNull().defaultNow(),
+});
+
 /** Append-only: rows are inserted, never updated or deleted. */
 export const auditLog = pgTable(
   'audit_log',

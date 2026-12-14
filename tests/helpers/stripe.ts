@@ -74,12 +74,23 @@ export function chargeRefundedEvent(o: { amount?: number; amountRefunded?: numbe
   });
 }
 
-export function disputeEvent(type: string, o: { status?: string; customer?: string | null } = {}): Stripe.Event {
+/** Real dispute payloads carry only the charge id, not the customer. */
+export function disputeEvent(type: string, o: { status?: string; charge?: string } = {}): Stripe.Event {
   return baseEvent(type, {
     id: 'dp_1',
     object: 'dispute',
     status: o.status ?? 'needs_response',
-    charge: { id: 'ch_1', customer: o.customer === undefined ? 'cus_1' : o.customer },
+    charge: o.charge ?? 'ch_1',
+  });
+}
+
+export function chargeSucceededEvent(o: { id?: string; customer?: string | null; amount?: number } = {}): Stripe.Event {
+  return baseEvent('charge.succeeded', {
+    id: o.id ?? 'ch_1',
+    object: 'charge',
+    amount: o.amount ?? 1000,
+    amount_refunded: 0,
+    customer: o.customer === undefined ? 'cus_1' : o.customer,
   });
 }
 
