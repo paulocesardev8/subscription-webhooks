@@ -1,0 +1,42 @@
+{
+  "name": "subscription-webhooks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turns Stripe webhooks into correct subscription access: idempotent intake, retrying worker, audit log.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev:api": "tsx watch src/server.ts",
+    "dev:worker": "tsx watch src/worker/index.ts",
+    "db:generate": "drizzle-kit generate"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.9",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.42.0",
+    "stripe": "^23.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@testcontainers/postgresql": "^12.2.3",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10.17.0",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}
