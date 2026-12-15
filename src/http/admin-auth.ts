@@ -1,6 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { preHandlerHookHandler } from 'fastify';
 
+/** OpenAPI `security` for routes behind adminAuth: makes the docs' Authorize button send the key. */
+export const adminKeySecurity = [{ adminKey: [] }];
+
 /**
  * Checks the x-admin-key header in constant time, so response timing does not reveal
  * how many leading characters were right. A length mismatch is rejected before comparing
