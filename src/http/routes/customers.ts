@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { getAccess } from '../../domain/access-query.js';
-import { adminAuth } from '../admin-auth.js';
+import { adminAuth, adminKeySecurity } from '../admin-auth.js';
 import type { AppDeps } from '../app.js';
 
 export const customerRoutes =
@@ -14,6 +14,7 @@ export const customerRoutes =
         schema: {
           summary: "A customer's current access",
           tags: ['customers'],
+          security: adminKeySecurity,
           params: {
             type: 'object',
             properties: { stripeCustomerId: { type: 'string' } },
